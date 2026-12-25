@@ -458,10 +458,11 @@ function setCam(s, instant){
   }
   const sc = narrow() ? .8 : .86;
   const T = {
-    flat: `scale(${flatK()}) translateX(${-P/2}px)`,
-    cover: `scale(${flatK()}) translateX(${-P/2}px)`,
+    // closed: squeeze the 3D book to the exact shape of the cover photo, so swapping to the photo shows no change
+    flat: `scale(${flatK()}) scaleX(${(1072 / 1590 * R).toFixed(4)}) translateX(${-P/2}px)`,
+    cover: `scale(${flatK()}) scaleX(${(1072 / 1590 * R).toFixed(4)}) translateX(${-P/2}px)`,
     open,
-    back:  `scale(${flatK()}) translateX(${P/2}px)`
+    back:  `scale(${flatK()}) scaleX(${(944 / 1369 * R).toFixed(4)}) translateX(${P/2}px)`
   }[s];
   if(instant){ book.style.transition = "none"; book.style.transform = T; book.offsetWidth; book.style.transition = "" }
   else book.style.transform = T;
