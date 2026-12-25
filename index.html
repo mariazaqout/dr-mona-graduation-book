@@ -130,10 +130,10 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;paddin
 #book{scale:1;transition:transform 1.4s cubic-bezier(.6,.02,.2,1),scale 1.2s ease}
 #world.live #book{scale:1}
 #world.flatp{perspective:none}
-#closed{position:absolute;z-index:3;opacity:0;pointer-events:none;transition:opacity .5s ease;max-width:none}
-#closed.on{opacity:1}
-#world.shut #book{opacity:0;transition:opacity .35s}
-#book{transition-property:transform,opacity}
+#closed,#closedF{position:absolute;z-index:3;opacity:0;pointer-events:none;transition:opacity .35s ease;max-width:none}
+#closed.on,#closedF.on{opacity:1}
+#world #book{transition:transform 1.4s cubic-bezier(.6,.02,.2,1),scale 1.2s ease,opacity .1s}
+#world.shut #book{opacity:0;transition:transform 1.4s cubic-bezier(.6,.02,.2,1),scale 1.2s ease,opacity .01s .4s}
 #book.glide{transition:transform 1.6s cubic-bezier(.55,.05,.25,1)!important}
 .leaf .pin>*{transition:opacity .45s ease-out,translate .7s cubic-bezier(.3,1.35,.5,1),scale .7s cubic-bezier(.3,1.35,.5,1)}
 #book.placing .leaf .pin>*{opacity:0;translate:0 -5cqw;scale:1.08;transition:none}
@@ -167,7 +167,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;paddin
 </style>
 <div id="stage">
   <video id="iv" muted playsinline preload="auto"></video>
-  <img id="closed" src="closed-book.webp" alt="" aria-hidden="true">
+  <img id="closed" src="closed-book.webp" alt="" aria-hidden="true"><img id="closedF" src="closed-front.webp" alt="" aria-hidden="true">
   <script>(function(){var m=innerWidth/innerHeight<.9,v=document.getElementById("iv");document.documentElement.classList.toggle("m",m);v.poster=m?"poster-m.jpg":"poster.jpg";v.src=m?"intro-m.mp4":"intro.mp4"})()</script>
   <div id="world"><div id="book"></div></div>
   <button id="tap" aria-label="Open the book"></button>
@@ -627,7 +627,7 @@ function mount(pairs){
 }
 function openInstant(){
   const L = leaves.length, l = leaves[0];
-  $("closed").classList.remove("on"); $("world").classList.remove("shut");
+  $("closed").classList.remove("on"); $("closedF").classList.remove("on"); $("world").classList.remove("shut");
   const fc = l.querySelectorAll(".face"); fc.forEach(x => x.style.transition = "none");
   l.style.transition = "none"; l.classList.add("turned"); l.style.zIndex = 1; l.style.setProperty("--z", -L*.8 + "px");
   t = 1; focus = "R"; edges(); setCam("open", true); l.offsetWidth; l.style.transition = ""; fc.forEach(x => x.style.transition = "");
@@ -643,26 +643,31 @@ function edges(){
   book.querySelector(".stk.l").style.opacity = !open && t > 0 ? 1 : 0;
   book.querySelector(".blk").style.opacity = t === 0 ? 1 : 0;
 }
+// صور الكتاب المسكّر (من قدام ومن ورا): وجه الغلاف بالصورة بينطبق على وجه الغلاف بالكتاب، بنفس الطول والمركز
+const CLOSED = {f: {id: "closedF", W: 1310, H: 1874, cx: 681, cy: 857, fh: 1590}, b: {id: "closed", W: 1175, H: 1653, cx: 564, cy: 746.5, fh: 1369}};
 function placeClosed(){
-  const c = $("closed"), k = flatH() / 1373, vw = innerWidth, vh = innerHeight;
-  Object.assign(c.style, {width: 1175 * k + "px", height: 1653 * k + "px", left: vw / 2 - 557 * k + "px", top: vh / 2 - 746 * k + "px"});
+  const vw = innerWidth, vh = innerHeight, fhs = H * flatK();
+  for(const k in CLOSED){ const c = CLOSED[k], s = fhs / c.fh;
+    Object.assign($(c.id).style, {width: c.W * s + "px", height: c.H * s + "px", left: vw / 2 - c.cx * s + "px", top: vh / 2 - c.cy * s + "px"}) }
 }
-function showClosed(on){
-  placeClosed(); $("closed").classList.toggle("on", on); $("world").classList.toggle("shut", on);
+function showClosed(on, side){
+  placeClosed();
+  $("closed").classList.toggle("on", on && side === "b"); $("closedF").classList.toggle("on", on && side === "f");
+  $("world").classList.toggle("shut", on);
 }
 async function turn(dir){
   const L = leaves.length;
   if(lock || (dir > 0 && t >= L) || (dir < 0 && t <= 0)) return false;
   lock = true;
-  if(t === L && dir < 0) showClosed(false);
+  if((t === L && dir < 0) || (t === 0 && dir > 0)) showClosed(false);
   const i = dir > 0 ? t : t - 1, lf = leaves[i];
   lf.style.zIndex = L + 5; lf.style.setProperty("--z","1px"); lf.classList.toggle("turned", dir > 0);
   t += dir; edges(); navState();
   setCam(t === 0 ? "flat" : t === L ? "back" : "open");
+  if(t === 0 || t === L){ const side = t === 0 ? "f" : "b", at = t; setTimeout(() => { if(t === at) showClosed(true, side) }, 1000) }
   await wait(1260);
   lf.style.zIndex = dir > 0 ? i + 1 : L - i;
   lf.style.setProperty("--z", (dir > 0 ? -(L - i) : -i) * .8 + "px");
-  if(t === L) showClosed(true);
   lock = false; return true;
 }
 let owner = false;
@@ -1234,7 +1239,7 @@ rLayer.addEventListener("click", e => { if(e.target === rLayer) closeRead() });
 /* ---------- تحميل الزينة مسبقاً ---------- */
 const KEEP = [];
 ["bow-a","bow-b","bow-c","seal-red2","seal-gold2","polaroid","strip-black","strip-red","tape-rose","tape-gold","tape-cream","tape-sage","card-pink","notebook","env-closed",
- ...Array.from({length:11}, (_, i) => "flower" + i)].map(n => n + "-s.webp").concat(PICS, PH ? ["page-r-m.jpg","page-l-m.jpg","book-base-m.jpg"] : ["page-r.jpg","page-l.jpg","book-base.jpg"]).concat(["cover-art2.jpg","cover-back.jpg","closed-book.webp","env-back.webp","env-front.webp","env-card.webp","card-pink.webp"])
+ ...Array.from({length:11}, (_, i) => "flower" + i)].map(n => n + "-s.webp").concat(PICS, PH ? ["page-r-m.jpg","page-l-m.jpg","book-base-m.jpg"] : ["page-r.jpg","page-l.jpg","book-base.jpg"]).concat(["cover-art2.jpg","cover-back.jpg","closed-book.webp","closed-front.webp","env-back.webp","env-front.webp","env-card.webp","card-pink.webp"])
   .forEach(src => { const im = new Image(); im.src = src; im.decode?.().catch(() => {}); KEEP.push(im) });
 
 /* ---------- تشغيل ---------- */
