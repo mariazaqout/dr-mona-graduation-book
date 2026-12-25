@@ -19,7 +19,13 @@ export default async function handler(req, res){
   res.setHeader("Cache-Control", "no-store");
   try{
     if(req.method === "POST"){
-      const {name, message, photo} = req.body || {};
+      const {name, message, photo, selfTest} = req.body || {};
+      if(selfTest === true){   // storage check: write + read back under tests/, never shown in the book
+        const p = `tests/${Date.now()}.json`;
+        await put(p, JSON.stringify({ok: 1}), {access: "private", contentType: "application/json"});
+        const back = await readJson(p);
+        return res.status(200).json({ok: !!(back && back.ok)});
+      }
       const n = String(name || "").trim().slice(0, 60), m = String(message || "").trim().slice(0, 1000);
       if(!n || m.length < 2) return res.status(400).json({error: "empty"});
       const id = Date.now() + "-" + crypto.randomBytes(6).toString("hex");
