@@ -85,6 +85,12 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;paddin
 .ink p:lang(ar),.ink p.ar{font-size:5.4cqw;line-height:1.8}
 .ink .sg{flex:none;margin-top:1.2cqw;color:var(--rouge);font-weight:600;align-self:flex-end;unicode-bidi:plaintext}
 .ink:hover p{color:#000}
+.bloom{z-index:3;pointer-events:none}
+.bloom.mine{pointer-events:auto;cursor:pointer}
+.bloom .bl{position:absolute;max-width:none;background:center/contain no-repeat;height:auto}
+.bloom.mine:hover .bl{filter:brightness(1.04)}
+.read .hidebtn{display:block;margin:16px auto 4px;border:1px solid rgba(155,27,36,.35);background:rgba(255,255,255,.55);border-radius:999px;font:600 13px/1 "Quicksand",sans-serif;letter-spacing:.05em;color:var(--rouge);padding:9px 16px;cursor:pointer}
+.read .hidebtn:hover{background:#fff}
 .card2{padding:6cqw 7cqw 5.4cqw;display:flex;z-index:2;isolation:isolate}
 .card2::before{content:"";position:absolute;inset:-5.05% -4%;z-index:-1;background:url(card-pink-s.webp) center/100% 100% no-repeat}
 .card2.nb{padding:7cqw 6cqw 5cqw 12cqw}.card2.nb::before{inset:-3.97% -5.4%;background-image:url(notebook-s.webp)}
@@ -342,6 +348,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;paddin
     <div class="rph" id="rPh" hidden><img id="rImg" alt=""></div>
     <p class="msg2" id="rMsg" dir="auto"></p>
     <p class="who" id="rWho"></p>
+    <button type="button" class="hidebtn" id="rHide">Hide this note</button>
   </div>
 </div>
 <div class="layer" id="lLayer">
@@ -410,9 +417,9 @@ async function getPublic(){
   await apiReady;
   if(API){
     const j = await fetch("/api/messages", {cache:"no-store"}).then(r => r.json());
-    return Array.from({length: j.count || 0}, () => ({name: "", message: ""}));
+    return Array.from({length: j.count || 0}, (_, i) => ({name: "", message: "", hidden: !!(j.hidden && j.hidden[i])}));
   }
-  return [...samples, ...loc()].map(m => ({name: m.name, message: ""}));
+  return [...samples, ...loc()].map(m => ({name: m.name, message: "", hidden: !!m.hidden}));
 }
 async function getMsgs(){
   await apiReady;
@@ -421,7 +428,17 @@ async function getMsgs(){
     const j = await r.json(); if(!j.messages) throw new Error("auth");
     return j.messages;
   }
-  return [...samples, ...loc()];
+  return [...samples, ...loc()].map(m => ({...m, id: m.id || String(m.t)}));
+}
+async function setHidden(m, hidden){
+  await apiReady;
+  if(API){
+    const r = await fetch("/api/messages", {method:"PATCH", headers:{"Content-Type":"application/json", Authorization: "Bearer " + token()}, body: JSON.stringify({id: m.id, hidden})});
+    if(!r.ok) throw new Error("hide");
+  } else {
+    const l = loc(), x = l.find(e => String(e.t) === String(m.id)); if(x){ x.hidden = hidden; saveLoc(l) }
+  }
+  m.hidden = hidden;
 }
 async function login(pass){
   await apiReady;
@@ -947,7 +964,7 @@ lForm.addEventListener("submit", async e => {
   lLayer.classList.remove("on"); lForm.hidden = true; $("lPass").value = "";
   owner = true; const L = $("lock"); L.innerHTML = LOCK_OUT; L.classList.add("out"); L.setAttribute("aria-label","Sign out");
   let list = []; try{ list = await getMsgs() }catch(err){}
-  ownerBook(list); openInstant(); navState();
+  myList = list; ownerBook(list); openInstant(); navState();
   if(!live){ try{ iv.pause() }catch(e){} goLive() }
 });
 
@@ -1079,7 +1096,23 @@ function shuffleDeck(R){ DECK = [...PICS]; for(let i = DECK.length - 1; i > 0; i
 const pickPic = R => DECK.length ? DECK[picN++ % DECK.length] : PICS[0];
 const jit = (R, a) => (R() * 2 - 1) * a;
 function face2(side){ const [o, f] = face(side, "pgx"), pin = el("div","pin"); f.append(pin); return [o, pin] }
+function hiddenBloom(m, css){
+  const b = put(el("div","bloom" + (guestView ? "" : " mine")), css), R = rnd(String(m.id || m.t || 1).split("").reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7));
+  const add = (n, x, y, w, ar, a) => { const e = el("span","bl"); Object.assign(e.style, {left: x + "%", top: y + "%", width: w + "%", aspectRatio: ar, backgroundImage: `url(flower${n}-s.webp)`, transform: `translate(-50%,-50%) rotate(${a}deg)`}); b.append(e) };
+  const flip = R() > .5 ? 1 : -1;
+  add(pick(R, SPRIGS), 50 - 9 * flip, 46, 38, .75, -28 * flip + jit(R, 8));
+  add(pick(R, ROSES), 52 + 6 * flip, 52, 40, .75, 22 * flip + jit(R, 8));
+  add(pick(R, PETALS), 50 + 24 * flip, 70, 12, 1, R() * 360);
+  add(pick(R, PETALS), 50 - 20 * flip, 24, 9, 1, R() * 360);
+  if(!guestView){
+    b.setAttribute("role","button"); b.tabIndex = 0; b.setAttribute("aria-label","Hidden note from " + m.name);
+    const open = e => { e.stopPropagation(); openRead(m) };
+    b.addEventListener("click", open); b.addEventListener("keydown", e => { if(e.key === "Enter") open(e) });
+  }
+  return b;
+}
 function inkMsg(m, css, lines){
+  if(m.hidden) return hiddenBloom(m, css);
   if(guestView) return sealedBlock(m, css);
   const b = put(el("div","ink"), {...css, "--lines": lines || 6});
   b.setAttribute("role","button"); b.tabIndex = 0; b.setAttribute("aria-label","Note from " + m.name);
@@ -1226,11 +1259,12 @@ function contentFace(side, items, k){
 function buildBook(list, first){
   shuffleDeck(rnd(SEED));
   const R = rnd(SEED + 7), msgs = [...list], faces = [];
-  const long = m => !guestView && (m.message || "").length > 230;
+  const long = m => !guestView && !m.hidden && (m.message || "").length > 230;
   while(msgs.length){
+    if(msgs[0].hidden){ const lay = LAY.filter(l => l.n === 1)[Math.floor(R() * 2)]; faces.push({lay, msgs: msgs.splice(0, 1)}); continue }
     if(long(msgs[0]) && !msgs[0].photo){ faces.push({lay: LONG_LAY, msgs: msgs.splice(0, 1)}); continue }
-    if(!guestView && msgs[0].photo){ faces.push({lay: PHOTO_LAY[Math.floor(R() * PHOTO_LAY.length)], msgs: msgs.splice(0, 1)}); continue }
-    const nextPh = msgs.findIndex(m => (!guestView && m.photo) || long(m)), room = nextPh < 0 ? msgs.length : Math.max(1, nextPh);
+    if(!guestView && msgs[0].photo && !msgs[0].hidden){ faces.push({lay: PHOTO_LAY[Math.floor(R() * PHOTO_LAY.length)], msgs: msgs.splice(0, 1)}); continue }
+    const nextPh = msgs.findIndex(m => (!guestView && m.photo && !m.hidden) || long(m)), room = nextPh < 0 ? msgs.length : Math.max(1, nextPh);
     const opts = LAY.filter(l => l.n <= room);
     const lay = opts[Math.floor(R() * opts.length)];
     faces.push({lay, msgs: msgs.splice(0, Math.min(lay.n, room))});
@@ -1243,7 +1277,7 @@ function buildBook(list, first){
   for(let i = 0; i < S.length; i += 2) leafs.push([S[i]("fr"), i + 1 < S.length ? S[i + 1]("bk") : backCover()]);
   mount(leafs);
 }
-function ownerBook(list){ guestView = false; buildBook(list, side => introFace(side, list.length)) }
+function ownerBook(list){ guestView = false; buildBook(list, side => introFace(side, list.filter(m => !m.hidden).length)) }
 async function guestBook(){
   guestView = true;
   let list = []; try{ list = await getPublic() }catch(e){}
@@ -1255,7 +1289,9 @@ async function guestBook(){
 
 /* ---------- قراءة ---------- */
 const rLayer = $("rLayer"), rEnv = $("rEnv"), rCard = $("rCard");
+let reading = null, myList = [];
 async function openRead(m){
+  reading = m; $("rHide").textContent = m.hidden ? "Show this note again" : "Hide this note"; $("rHide").hidden = !owner;
   $("rMsg").textContent = m.message; $("rMsg").dir = "auto"; $("rWho").textContent = "— " + m.name + " ♡"; $("rWho").dir = "auto";
   if(m.photo){ $("rImg").src = m.photo; $("rPh").hidden = false } else $("rPh").hidden = true;
   rLayer.classList.add("on");
@@ -1268,6 +1304,20 @@ async function openRead(m){
 }
 function closeRead(){ rLayer.classList.remove("on"); rCard.hidden = true; rEnv.hidden = true }
 $("rX").addEventListener("click", closeRead);
+$("rHide").addEventListener("click", async () => {
+  if(!reading) return; const btn = $("rHide"); btn.disabled = true;
+  try{ await setHidden(reading, !reading.hidden) }catch(e){ btn.disabled = false; return }
+  btn.disabled = false; closeRead();
+  const keep = t; ownerBook(myList); jumpTo(keep); navState();
+});
+// rebuild-friendly: show page n straight away (no animation)
+function jumpTo(n){
+  openInstant(); const L = leaves.length; n = Math.max(1, Math.min(n, L - 1));
+  for(let i = 1; i < n; i++){ const l = leaves[i], fc = l.querySelectorAll(".face");
+    fc.forEach(x => x.style.transition = "none"); l.style.transition = "none"; l.classList.add("turned"); l.style.zIndex = i + 1; l.style.setProperty("--z", -(L - i) * .8 + "px");
+    l.offsetWidth; l.style.transition = ""; fc.forEach(x => x.style.transition = "") }
+  t = n; edges(); setCam("open", true);
+}
 rLayer.addEventListener("click", e => { if(e.target === rLayer) closeRead() });
 
 /* ---------- تحميل الزينة مسبقاً ---------- */

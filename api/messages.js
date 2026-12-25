@@ -9,6 +9,11 @@ async function allBlobs(prefix){
   do { const r = await list({prefix, cursor, limit: 1000}); out.push(...r.blobs); cursor = r.hasMore ? r.cursor : undefined } while(cursor);
   return out;
 }
+const HIDDEN = "state/hidden.json";
+async function hiddenIds(){
+  try{ const j = await readJson(HIDDEN); return new Set(Array.isArray(j) ? j : []) }catch(e){ return new Set() }
+}
+const idOf = pathname => pathname.replace(/^messages\//, "").replace(/\.json$/, "");
 async function readJson(pathname){
   const r = await get(pathname, {access: "private"});
   if(!r || r.statusCode !== 200) return null;
@@ -44,11 +49,20 @@ export default async function handler(req, res){
     }
     if(req.method === "GET"){
       const blobs = (await allBlobs("messages/")).sort((a, b) => a.pathname.localeCompare(b.pathname));
-      const tk = bearer(req);
-      if(!checkToken(tk)) return res.status(200).json({count: blobs.length});
-      const items = (await Promise.all(blobs.map(b => readJson(b.pathname).catch(() => null)))).filter(Boolean);
-      const messages = items.map(({photoPath, ...m}) => photoPath ? {...m, photo: `/api/photo?p=${encodeURIComponent(photoPath)}&t=${encodeURIComponent(tk)}`} : m);
+      const hid = await hiddenIds(), tk = bearer(req);
+      if(!checkToken(tk)) return res.status(200).json({count: blobs.length, hidden: blobs.map(b => hid.has(idOf(b.pathname)))});
+      const items = await Promise.all(blobs.map(b => readJson(b.pathname).then(m => m && {...m, id: idOf(b.pathname), hidden: hid.has(idOf(b.pathname))}).catch(() => null)));
+      const messages = items.filter(Boolean).map(({photoPath, ...m}) => photoPath ? {...m, photo: `/api/photo?p=${encodeURIComponent(photoPath)}&t=${encodeURIComponent(tk)}`} : m);
       return res.status(200).json({messages});
+    }
+    if(req.method === "PATCH"){   // Mona hides a note or brings it back
+      if(!checkToken(bearer(req))) return res.status(401).json({error: "auth"});
+      const {id, hidden} = req.body || {};
+      if(typeof id !== "string" || !/^[\w-]+$/.test(id)) return res.status(400).json({error: "id"});
+      const hid = await hiddenIds();
+      if(hidden) hid.add(id); else hid.delete(id);
+      await put(HIDDEN, JSON.stringify([...hid]), {access: "private", contentType: "application/json", allowOverwrite: true, cacheControlMaxAge: 60});
+      return res.status(200).json({ok: true});
     }
     res.status(405).json({error: "method"});
   }catch(e){
