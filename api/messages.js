@@ -1,0 +1,52 @@
+import {put, list, get} from "@vercel/blob";
+import crypto from "node:crypto";
+import {checkToken, bearer} from "../lib/auth.js";
+
+export const config = {api: {bodyParser: {sizeLimit: "4mb"}}};
+
+async function allBlobs(prefix){
+  const out = []; let cursor;
+  do { const r = await list({prefix, cursor, limit: 1000}); out.push(...r.blobs); cursor = r.hasMore ? r.cursor : undefined } while(cursor);
+  return out;
+}
+async function readJson(pathname){
+  const r = await get(pathname, {access: "private"});
+  if(!r || r.statusCode !== 200) return null;
+  return JSON.parse(await new Response(r.stream).text());
+}
+
+export default async function handler(req, res){
+  res.setHeader("Cache-Control", "no-store");
+  try{
+    if(req.method === "POST"){
+      const {name, message, photo} = req.body || {};
+      const n = String(name || "").trim().slice(0, 60), m = String(message || "").trim().slice(0, 1000);
+      if(!n || m.length < 2) return res.status(400).json({error: "empty"});
+      const id = Date.now() + "-" + crypto.randomBytes(6).toString("hex");
+      let photoPath = "";
+      if(typeof photo === "string" && photo.startsWith("data:image/")){
+        const [head, b64] = photo.split(",");
+        const type = (head.match(/data:(image\/(?:jpeg|png|webp))/) || [])[1] || "image/jpeg";
+        const buf = Buffer.from(b64 || "", "base64");
+        if(buf.length > 0 && buf.length < 3.5e6){
+          const blob = await put(`photos/${id}.${type.split("/")[1].replace("jpeg", "jpg")}`, buf, {access: "private", contentType: type});
+          photoPath = blob.pathname;
+        }
+      }
+      await put(`messages/${id}.json`, JSON.stringify({name: n, message: m, photoPath, t: Date.now()}), {access: "private", contentType: "application/json"});
+      return res.status(200).json({ok: true});
+    }
+    if(req.method === "GET"){
+      const blobs = (await allBlobs("messages/")).sort((a, b) => a.pathname.localeCompare(b.pathname));
+      const tk = bearer(req);
+      if(!checkToken(tk)) return res.status(200).json({count: blobs.length});
+      const items = (await Promise.all(blobs.map(b => readJson(b.pathname).catch(() => null)))).filter(Boolean);
+      const messages = items.map(({photoPath, ...m}) => photoPath ? {...m, photo: `/api/photo?p=${encodeURIComponent(photoPath)}&t=${encodeURIComponent(tk)}`} : m);
+      return res.status(200).json({messages});
+    }
+    res.status(405).json({error: "method"});
+  }catch(e){
+    console.error(e);
+    res.status(500).json({error: "server"});
+  }
+}

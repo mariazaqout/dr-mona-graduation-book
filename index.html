@@ -130,9 +130,10 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;paddin
 #book{scale:1;transition:transform 1.4s cubic-bezier(.6,.02,.2,1),scale 1.2s ease}
 #world.live #book{scale:1}
 #world.flatp{perspective:none}
-#closed{position:absolute;z-index:3;opacity:0;pointer-events:none;transition:opacity .45s ease;max-width:none}
+#closed{position:absolute;z-index:3;opacity:0;pointer-events:none;transition:opacity .5s ease;max-width:none}
 #closed.on{opacity:1}
-#world.shut #book{opacity:0;transition:opacity .45s}
+#world.shut #book{opacity:0;transition:opacity .35s}
+#book{transition-property:transform,opacity}
 #book.glide{transition:transform 1.6s cubic-bezier(.55,.05,.25,1)!important}
 .leaf .pin>*{transition:opacity .45s ease-out,translate .7s cubic-bezier(.3,1.35,.5,1),scale .7s cubic-bezier(.3,1.35,.5,1)}
 #book.placing .leaf .pin>*{opacity:0;translate:0 -5cqw;scale:1.08;transition:none}
@@ -356,12 +357,20 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;paddin
 {
 /* ================= إعدادات ================= */
 const MONA_POL = "mona-pol.jpg";
-const FIREBASE = { apiKey:"", authDomain:"", projectId:"", appId:"" };
-const OWNER_EMAIL = "";
 const DEMO_PASS = "2026";
 /* =========================================== */
 
-const LIVE = !!FIREBASE.apiKey;
+// الموقع على Vercel فيه API حقيقي (قاعدة بيانات + رفع صور). نسخة المعاينة بدونه بتشتغل تجريبياً على الجهاز.
+let API = false;
+const apiReady = (async () => {
+  try{
+    const c = new AbortController(), to = setTimeout(() => c.abort(), 4000);
+    const r = await fetch("/api/health", {signal: c.signal, cache: "no-store"}); clearTimeout(to);
+    const j = r.ok ? await r.json() : null; API = !!(j && j.ok);
+  }catch(e){ API = false }
+})();
+const TOKEN_KEY = "mona-owner-token";
+const token = () => { try{ return localStorage.getItem(TOKEN_KEY) || "" }catch(e){ return "" } };
 const $ = id => document.getElementById(id);
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const el = (t, c, x) => { const e = document.createElement(t); if(c) e.className = c; if(x != null) e.textContent = x; return e };
@@ -383,27 +392,43 @@ function torn(R, sides = "trbl", amp = 1.6, step = 3.5){
 /* ---------- البيانات ---------- */
 const KEY = "mona-book-msgs";
 const samples = [];
-let fb = null;
-async function loadFb(){
-  if(fb) return fb;
-  const b = "https://www.gstatic.com/firebasejs/10.12.2/";
-  const [a, fs, au] = await Promise.all([import(b+"firebase-app.js"), import(b+"firebase-firestore.js"), import(b+"firebase-auth.js")]);
-  const app = a.initializeApp(FIREBASE);
-  return fb = {fs, au, db: fs.getFirestore(app), auth: au.getAuth(app)};
-}
 const loc = () => { try{ return JSON.parse(localStorage.getItem(KEY)) || [] }catch(e){ return window.__m || [] } };
 const saveLoc = l => { window.__m = l; try{ localStorage.setItem(KEY, JSON.stringify(l)) }catch(e){ l.forEach(m => delete m.photo); try{ localStorage.setItem(KEY, JSON.stringify(l)) }catch(e2){} } };
 async function addMsg(m){
-  if(LIVE){ const {fs, db} = await loadFb(); await fs.addDoc(fs.collection(db,"messages"), {...m, createdAt: fs.serverTimestamp()}); return fs.addDoc(fs.collection(db,"public"), {name: m.name, createdAt: fs.serverTimestamp()}) }
+  await apiReady;
+  if(API){
+    const r = await fetch("/api/messages", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(m)});
+    if(!r.ok) throw new Error("send");
+    return;
+  }
   const l = loc(); l.push({...m, t:Date.now()}); saveLoc(l);
 }
 async function getPublic(){
-  if(LIVE){ const {fs, db} = await loadFb(); const s = await fs.getDocs(fs.query(fs.collection(db,"public"), fs.orderBy("createdAt","asc"))); return s.docs.map(d => ({name: d.data().name, message: ""})) }
+  await apiReady;
+  if(API){
+    const j = await fetch("/api/messages", {cache:"no-store"}).then(r => r.json());
+    return Array.from({length: j.count || 0}, () => ({name: "", message: ""}));
+  }
   return [...samples, ...loc()].map(m => ({name: m.name, message: ""}));
 }
 async function getMsgs(){
-  if(LIVE){ const {fs, db} = await loadFb(); const s = await fs.getDocs(fs.query(fs.collection(db,"messages"), fs.orderBy("createdAt","asc"))); return s.docs.map(d => d.data()) }
+  await apiReady;
+  if(API){
+    const r = await fetch("/api/messages", {cache:"no-store", headers:{Authorization: "Bearer " + token()}});
+    const j = await r.json(); if(!j.messages) throw new Error("auth");
+    return j.messages;
+  }
   return [...samples, ...loc()];
+}
+async function login(pass){
+  await apiReady;
+  if(API){
+    const r = await fetch("/api/login", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({password: pass})});
+    if(!r.ok) throw 0;
+    const {token: tk} = await r.json(); try{ localStorage.setItem(TOKEN_KEY, tk) }catch(e){}
+    return;
+  }
+  if(pass !== DEMO_PASS) throw 0;
 }
 
 /* ---------- الكاميرا ---------- */
@@ -629,7 +654,7 @@ async function turn(dir){
   const L = leaves.length;
   if(lock || (dir > 0 && t >= L) || (dir < 0 && t <= 0)) return false;
   lock = true;
-  if((t === 0 && dir > 0) || (t === L && dir < 0)){ showClosed(false); await wait(380) }
+  if(t === L && dir < 0) showClosed(false);
   const i = dir > 0 ? t : t - 1, lf = leaves[i];
   lf.style.zIndex = L + 5; lf.style.setProperty("--z","1px"); lf.classList.toggle("turned", dir > 0);
   t += dir; edges(); navState();
@@ -637,7 +662,7 @@ async function turn(dir){
   await wait(1260);
   lf.style.zIndex = dir > 0 ? i + 1 : L - i;
   lf.style.setProperty("--z", (dir > 0 ? -(L - i) : -i) * .8 + "px");
-  if(t === 0 || t === L) showClosed(true);
+  if(t === L) showClosed(true);
   lock = false; return true;
 }
 let owner = false;
@@ -872,12 +897,12 @@ wCard.addEventListener("submit", async e => {
 
 /* ---------- منى ---------- */
 const lLayer = $("lLayer"), lForm = $("lForm");
-if(!LIVE) $("lEmail").hidden = true;
-$("lock").addEventListener("click", () => { if(owner) return signOut(); lLayer.classList.add("on"); lForm.hidden = false; $(LIVE ? "lEmail" : "lPass").focus() });
+$("lEmail").hidden = true;
+$("lock").addEventListener("click", () => { if(owner) return signOut(); lLayer.classList.add("on"); lForm.hidden = false; $("lPass").focus() });
 const LOCK_IN = $("lock").innerHTML, LOCK_OUT = '<svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M10 17l1.4-1.4-2.6-2.6H20v-2H8.8l2.6-2.6L10 7l-5 5zM4 5h7V3H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7v-2H4z"/></svg>';
 async function signOut(){
   if(lock) return;
-  if(LIVE){ try{ const {au, auth} = await loadFb(); await au.signOut(auth) }catch(e){} }
+  try{ localStorage.removeItem(TOKEN_KEY) }catch(e){}
   closeRead(); owner = false;
   const L = $("lock"); L.innerHTML = LOCK_IN; L.classList.remove("out"); L.setAttribute("aria-label","Mona sign in");
   await guestBook(); navState(); hintOff();
@@ -886,11 +911,7 @@ lLayer.addEventListener("click", e => { if(e.target === lLayer){ lLayer.classLis
 lForm.addEventListener("submit", async e => {
   e.preventDefault();
   try{
-    if(LIVE){
-      const {au, auth} = await loadFb(), em = $("lEmail").value.trim();
-      if(OWNER_EMAIL && em.toLowerCase() !== OWNER_EMAIL.toLowerCase()) throw 0;
-      await au.signInWithEmailAndPassword(auth, em, $("lPass").value);
-    } else if($("lPass").value !== DEMO_PASS) throw 0;
+    await login($("lPass").value);
   }catch(err){ lForm.classList.remove("shake"); lForm.offsetWidth; lForm.classList.add("shake"); return }
   lLayer.classList.remove("on"); lForm.hidden = true; $("lPass").value = "";
   owner = true; const L = $("lock"); L.innerHTML = LOCK_OUT; L.classList.add("out"); L.setAttribute("aria-label","Sign out");

@@ -1,0 +1,8 @@
+{
+  "name": "dr-mona-graduation-book",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@vercel/blob": "^3.0.1"
+  }
+}
