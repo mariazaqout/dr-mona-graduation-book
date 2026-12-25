@@ -442,6 +442,7 @@ function size(){
   const st = document.documentElement.style;
   st.setProperty("--P", P + "px"); st.setProperty("--H", H + "px"); st.setProperty("--T", Math.round(P * .1) + "px");
   setCam(cam, true); fitCard(); onScroll(); placeClosed();
+  if(leaves.length && (t === 0 || t === leaves.length)) fitClosedTo(t === 0 ? "f" : "b");
 }
 const flatH = () => Math.min(innerHeight * .8, innerWidth * .86 * R);
 const flatK = () => flatH() / (H * 1.016);
@@ -645,14 +646,23 @@ function edges(){
   book.querySelector(".blk").style.opacity = t === 0 ? 1 : 0;
 }
 // صور الكتاب المسكّر (من قدام ومن ورا): وجه الغلاف بالصورة بينطبق على وجه الغلاف بالكتاب، بنفس الطول والمركز
-const CLOSED = {f: {id: "closedF", W: 1310, H: 1874, cx: 681, cy: 857, fh: 1590}, b: {id: "closed", W: 1175, H: 1653, cx: 564, cy: 746.5, fh: 1369}};
+const CLOSED = {f: {id: "closedF", W: 1310, H: 1874, cx: 681, cy: 857, fh: 1590, fw: 1072}, b: {id: "closed", W: 1175, H: 1653, cx: 564, cy: 746.5, fh: 1369, fw: 944}};
 function placeClosed(){
   const vw = innerWidth, vh = innerHeight, fhs = H * flatK();
   for(const k in CLOSED){ const c = CLOSED[k], s = fhs / c.fh;
     Object.assign($(c.id).style, {width: c.W * s + "px", height: c.H * s + "px", left: vw / 2 - c.cx * s + "px", top: vh / 2 - c.cy * s + "px"}) }
 }
+// put the photo exactly over the cover as it is drawn right now (measured, so perspective and edges are included)
+function fitClosedTo(side){
+  const c = CLOSED[side], L = leaves.length;
+  const face = side === "f" ? leaves[0]?.querySelector(".fr") : leaves[L - 1]?.querySelector(".bk");
+  if(!face) return;
+  const r = face.getBoundingClientRect(); if(!r.width) return;
+  const sy = r.height / c.fh, sx = r.width / c.fw;
+  Object.assign($(c.id).style, {width: c.W * sx + "px", height: c.H * sy + "px", left: r.left + r.width / 2 - c.cx * sx + "px", top: r.top + r.height / 2 - c.cy * sy + "px"});
+}
 function showClosed(on, side){
-  placeClosed();
+  if(on){ placeClosed(); fitClosedTo(side) }
   $("closed").classList.toggle("on", on && side === "b"); $("closedF").classList.toggle("on", on && side === "f");
   $("world").classList.toggle("shut", on);
 }
@@ -665,7 +675,7 @@ async function turn(dir){
   lf.style.zIndex = L + 5; lf.style.setProperty("--z","1px"); lf.classList.toggle("turned", dir > 0);
   t += dir; edges(); navState();
   setCam(t === 0 ? "flat" : t === L ? "back" : "open");
-  if(t === 0 || t === L){ const side = t === 0 ? "f" : "b", at = t; setTimeout(() => { if(t === at) showClosed(true, side) }, 1000) }
+  if(t === 0 || t === L){ const side = t === 0 ? "f" : "b", at = t; setTimeout(() => { if(t === at) showClosed(true, side) }, 1480) }
   await wait(1260);
   lf.style.zIndex = dir > 0 ? i + 1 : L - i;
   lf.style.setProperty("--z", (dir > 0 ? -(L - i) : -i) * .8 + "px");
