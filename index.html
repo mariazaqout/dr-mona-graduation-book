@@ -78,7 +78,10 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;paddin
 .fr>.pgx::after{background:linear-gradient(90deg,rgba(60,40,20,.24),transparent 7%)}
 .bk>.pgx::after{background:linear-gradient(270deg,rgba(60,40,20,.24),transparent 7%)}
 .ink{font:400 6.4cqw/1.45 var(--hand);color:#2b231e;cursor:pointer;z-index:3;display:flex;flex-direction:column}
-.ink p{margin:0;unicode-bidi:plaintext;text-align:start;overflow:hidden;flex:1 1 auto;min-height:0;-webkit-mask:linear-gradient(#000 calc(100% - 4cqw),transparent);mask:linear-gradient(#000 calc(100% - 4cqw),transparent)}
+.ink p{margin:0;unicode-bidi:plaintext;text-align:start;overflow:hidden;flex:1 1 auto;min-height:0}
+.ink.more p{-webkit-mask:linear-gradient(#000 calc(100% - 3em),transparent);mask:linear-gradient(#000 calc(100% - 3em),transparent)}
+.ink .more{display:none;flex:none;align-self:flex-start;font:500 3.2cqw/1 "Quicksand",sans-serif;letter-spacing:.06em;color:var(--rouge);margin-top:1cqw;border-bottom:1px solid currentColor}
+.ink.more .more{display:block}
 .ink p:lang(ar),.ink p.ar{font-size:5.4cqw;line-height:1.8}
 .ink .sg{flex:none;margin-top:1.2cqw;color:var(--rouge);font-weight:600;align-self:flex-end;unicode-bidi:plaintext}
 .ink:hover p{color:#000}
@@ -626,6 +629,7 @@ function mount(pairs){
   leaves.forEach((l, i) => { l.style.zIndex = L - i; l.style.setProperty("--z", -i*.8 + "px"); book.append(l) });
   book.querySelector(".base").style.transform = `translateZ(${-(L * .8 + 4).toFixed(1)}px)`;
   t = 0; edges();
+  requestAnimationFrame(fitInk); document.fonts?.ready.then(fitInk);
 }
 function openInstant(){
   const L = leaves.length, l = leaves[0];
@@ -825,7 +829,18 @@ $("tap").addEventListener("click", play);
 let ty = null;
 $("tap").addEventListener("touchstart", e => { ty = [e.touches[0].clientX, e.touches[0].clientY] }, {passive:true});
 $("tap").addEventListener("touchend", e => { if(!ty) return; const dx = e.changedTouches[0].clientX - ty[0], dy = e.changedTouches[0].clientY - ty[1]; ty = null; if(Math.hypot(dx, dy) > 30) play() });
-function fitCard(){ placeVideo() }
+function fitCard(){ placeVideo(); fitInk() }
+function fitInk(){
+  book.querySelectorAll(".ink").forEach(b => {
+    const p = b.querySelector("p"); if(!p) return;
+    b.classList.remove("more"); p.style.fontSize = "";
+    if(!p.clientHeight) return;
+    const base = p.classList.contains("ar") ? 5.4 : 6.4;
+    let k = 1;
+    while(p.scrollHeight > p.clientHeight + 1 && k > .62){ k -= .04; p.style.fontSize = (base * k).toFixed(2) + "cqw" }
+    if(p.scrollHeight > p.clientHeight + 1) b.classList.add("more");
+  });
+}
 function onScroll(){}
 
 /* ---------- الكتابة ---------- */
@@ -1070,7 +1085,7 @@ function inkMsg(m, css, lines){
   b.setAttribute("role","button"); b.tabIndex = 0; b.setAttribute("aria-label","Note from " + m.name);
   const p2 = el("p", isAr(m.message) ? "ar" : "", m.message); p2.dir = "auto";
   const sg = el("span","sg","— " + m.name); sg.dir = "auto";
-  b.append(p2, sg);
+  b.append(p2, el("span","more","tap to read it all ♡"), sg);
   const open = e => { e.stopPropagation(); openRead(m) };
   b.addEventListener("click", open); b.addEventListener("keydown", e => { if(e.key === "Enter") open(e) });
   return b;
@@ -1153,6 +1168,12 @@ const LAY = [
       f.append(...petals(R, 80, 22));
   }}
 ];
+// رسالة طويلة: صفحة كاملة للكتابة، مع زينة صغيرة بالزاوية بس
+const LONG_LAY = { n:1, f(f, R, [a]){
+  const L = R() > .5;
+  f.append(...tuck(R, L ? 12 : 88, 10, L ? -40 : 40, .8), tapeAt(R, L ? 80 : 20, 8, 16, L ? 25 : -25));
+  f.append(inkMsg(a, {left:"9%", right:"9%", top:"11%", bottom:"6%"}));
+}};
 // رسالة معها صورة: الصورة اللي بعتها الشخص بإطار بولارويد كبير، والرسالة تحتها
 const PHOTO_LAY = [
   { n:1, photo:true, f(f, R, [a]){
@@ -1205,9 +1226,11 @@ function contentFace(side, items, k){
 function buildBook(list, first){
   shuffleDeck(rnd(SEED));
   const R = rnd(SEED + 7), msgs = [...list], faces = [];
+  const long = m => !guestView && (m.message || "").length > 230;
   while(msgs.length){
+    if(long(msgs[0]) && !msgs[0].photo){ faces.push({lay: LONG_LAY, msgs: msgs.splice(0, 1)}); continue }
     if(!guestView && msgs[0].photo){ faces.push({lay: PHOTO_LAY[Math.floor(R() * PHOTO_LAY.length)], msgs: msgs.splice(0, 1)}); continue }
-    const nextPh = msgs.findIndex(m => !guestView && m.photo), room = nextPh < 0 ? msgs.length : nextPh;
+    const nextPh = msgs.findIndex(m => (!guestView && m.photo) || long(m)), room = nextPh < 0 ? msgs.length : Math.max(1, nextPh);
     const opts = LAY.filter(l => l.n <= room);
     const lay = opts[Math.floor(R() * opts.length)];
     faces.push({lay, msgs: msgs.splice(0, Math.min(lay.n, room))});
