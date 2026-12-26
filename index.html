@@ -80,7 +80,8 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;paddin
 .ink{font:400 6.4cqw/1.45 var(--hand);color:#2b231e;cursor:pointer;z-index:3;display:flex;flex-direction:column}
 .ink p{margin:0;unicode-bidi:plaintext;text-align:start;overflow:hidden;flex:1 1 auto;min-height:0}
 .ink.more p{-webkit-mask:linear-gradient(#000 calc(100% - 3em),transparent);mask:linear-gradient(#000 calc(100% - 3em),transparent)}
-.ink .more{display:none;flex:none;align-self:flex-start;font:500 3.2cqw/1 "Quicksand",sans-serif;letter-spacing:.06em;color:var(--rouge);margin-top:1cqw;border-bottom:1px solid currentColor}
+.ink .more{display:none;flex:none;align-self:center;font:600 3.6cqw/1 "Quicksand",sans-serif;letter-spacing:.05em;color:#fff;background:var(--rouge);margin-top:1.6cqw;padding:2.4cqw 4.4cqw;border-radius:99px;box-shadow:0 1cqw 2.4cqw rgba(120,10,20,.3);animation:morep 2.2s ease-in-out infinite}
+@keyframes morep{50%{transform:scale(1.05)}}
 .ink.more .more{display:block}
 .ink p:lang(ar),.ink p.ar{font-size:7cqw;line-height:1.75}
 .ink .sg{flex:none;margin-top:1.2cqw;color:var(--rouge);font-weight:600;align-self:flex-end;unicode-bidi:plaintext}
@@ -530,7 +531,7 @@ function msgBlock(m, lines, css){
   b.setAttribute("aria-label","رسالة من " + m.name);
   const tx = el("p",null,m.message); tx.dir = "rtl";
   b.append(tx, el("span","sg","— " + m.name + " ♡"));
-  const open = e => { e.stopPropagation(); openRead(m) };
+  const open = e => { e.stopPropagation(); openRead(m) }; b._open = () => openRead(m);
   b.addEventListener("click", open);
   b.addEventListener("keydown", e => { if(e.key === "Enter") open(e) });
   return b;
@@ -745,6 +746,23 @@ addEventListener("touchend", e => {
   const dx = e.changedTouches[0].clientX - sx; sx = null;
   if(Math.abs(dx) > 50) step(dx < 0 ? 1 : -1);
 });
+/* reliable taps: phones sometimes miss clicks on 3D pages, so find the note under the finger by its on-screen box */
+let tp0 = null, skipClickAt = 0;
+document.addEventListener("pointerdown", e => { tp0 = [e.clientX, e.clientY, performance.now()] }, true);
+document.addEventListener("pointerup", e => {
+  const s0 = tp0; tp0 = null;
+  if(!s0 || !owner || !live || anyLayer() || lock) return;
+  if(Math.hypot(e.clientX - s0[0], e.clientY - s0[1]) > 14 || performance.now() - s0[2] > 700) return;
+  const faces = [leaves[t] && leaves[t].children[0], leaves[t - 1] && leaves[t - 1].children[1]].filter(Boolean);
+  for(const f of faces) for(const o of f.querySelectorAll("[role=button]")){
+    if(!o._open) continue;
+    const r = o.getBoundingClientRect();
+    if(r.width && e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 8 && e.clientY <= r.bottom + 8){
+      skipClickAt = performance.now(); o._open(); return;
+    }
+  }
+}, true);
+document.addEventListener("click", e => { if(performance.now() - skipClickAt < 800){ e.stopPropagation(); e.preventDefault() } }, true);
 const anyLayer = () => ["rLayer","wLayer","lLayer"].some(id => $(id).classList.contains("on"));
 addEventListener("keydown", e => {
   if(e.key === "Escape"){ if($("rLayer").classList.contains("on")) closeRead(); return }
@@ -1117,7 +1135,7 @@ function hiddenBloom(m, css){
   add(pick(R, PETALS), 50 - 20 * flip, 24, 9, 1, R() * 360);
   if(!guestView){
     b.setAttribute("role","button"); b.tabIndex = 0; b.setAttribute("aria-label","Hidden note from " + m.name);
-    const open = e => { e.stopPropagation(); openRead(m) };
+    const open = e => { e.stopPropagation(); openRead(m) }; b._open = () => openRead(m);
     b.addEventListener("click", open); b.addEventListener("keydown", e => { if(e.key === "Enter") open(e) });
   }
   return b;
@@ -1129,8 +1147,8 @@ function inkMsg(m, css, lines){
   b.setAttribute("role","button"); b.tabIndex = 0; b.setAttribute("aria-label","Note from " + m.name);
   const p2 = el("p", isAr(m.message) ? "ar" : "", m.message); p2.dir = "auto";
   const sg = el("span","sg","— " + m.name); sg.dir = "auto";
-  b.append(p2, el("span","more","tap to read it all ♡"), sg);
-  const open = e => { e.stopPropagation(); openRead(m) };
+  b.append(p2, el("span","more","Read the full note ♡"), sg);
+  const open = e => { e.stopPropagation(); openRead(m) }; b._open = () => openRead(m);
   b.addEventListener("click", open); b.addEventListener("keydown", e => { if(e.key === "Enter") open(e) });
   return b;
 }
