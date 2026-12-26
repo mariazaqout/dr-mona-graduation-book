@@ -6,10 +6,10 @@
 <title>د. منى نضال الهور</title>
 <meta name="claude:search" content="دفتر تخرج لخريجة طب بشري يبدأ بفيديو لكتاب دانتيل أبيض على مكتب خشبي تنفك عنه فيونكة مخمل حمراء وينفتح، ثم يتحول إلى كتاب ثلاثي الأبعاد تتقلب صفحاته. من الداخل سكرابوك: أوراق مربعات وكاروهات ممزقة، شرائط صور فوتوبوث، ملصقات وتذاكر وروشتة، وحروف مقصوصة، والرسائل مكتوبة بخط اليد. الزائر يسحب كرتاً من ظرف أحمر ليكتب ويرفق صورة، وصاحبة الدفتر تسجل دخولها لتقرأ كل الرسائل.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;500;600&family=La+Belle+Aurore&family=Pinyon+Script&family=Amiri&family=Cormorant+Garamond:ital,wght@0,500;1,400;1,500&family=Quicksand:wght@400;500&family=Tajawal:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;500;600&family=La+Belle+Aurore&family=Pinyon+Script&family=Farid&family=Cormorant+Garamond:ital,wght@0,500;1,400;1,500&family=Quicksand:wght@400;500&family=Tajawal:wght@400;700&display=swap">
 <style>
 /* هوية دفتر منى: عاجي · حبر · خشب · مخمل نبيذي · ذهب */
-:root{color-scheme:light;--ivory:#f6f0e4;--ink:#1f1b18;--rouge:#9b1b24;--wine:#6e0f19;--gold:#c9a44c;--terra:#b47d61;--blush:#e8aaa0;--butter:#f3e3b5;--hand:"La Belle Aurore","Amiri",serif;--title:"Pinyon Script",Georgia,serif;--pen:"Caveat","Gulzar",cursive;--serif:"Cormorant Garamond",Georgia,serif}
+:root{color-scheme:light;--ivory:#f6f0e4;--ink:#1f1b18;--rouge:#9b1b24;--wine:#6e0f19;--gold:#c9a44c;--terra:#b47d61;--blush:#e8aaa0;--butter:#f3e3b5;--hand:"La Belle Aurore","Farid",serif;--title:"Pinyon Script",Georgia,serif;--pen:"Caveat","Gulzar",cursive;--serif:"Cormorant Garamond",Georgia,serif}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;overflow:hidden}
 body{background:radial-gradient(ellipse at 50% 40%,#dcd8cf,#cfcabf 120%) fixed,#d8d4ca;color:var(--ink);font:16px/1.5 Tajawal,system-ui,sans-serif}
@@ -82,7 +82,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;paddin
 .ink.more p{-webkit-mask:linear-gradient(#000 calc(100% - 3em),transparent);mask:linear-gradient(#000 calc(100% - 3em),transparent)}
 .ink .more{display:none;flex:none;align-self:flex-start;font:500 3.2cqw/1 "Quicksand",sans-serif;letter-spacing:.06em;color:var(--rouge);margin-top:1cqw;border-bottom:1px solid currentColor}
 .ink.more .more{display:block}
-.ink p:lang(ar),.ink p.ar{font-size:5.4cqw;line-height:1.8}
+.ink p:lang(ar),.ink p.ar{font-size:7cqw;line-height:1.75}
 .ink .sg{flex:none;margin-top:1.2cqw;color:var(--rouge);font-weight:600;align-self:flex-end;unicode-bidi:plaintext}
 .ink:hover p{color:#000}
 .bloom{z-index:3;pointer-events:none}
@@ -852,7 +852,7 @@ function fitInk(){
     const p = b.querySelector("p"); if(!p) return;
     b.classList.remove("more"); p.style.fontSize = "";
     if(!p.clientHeight) return;
-    const base = p.classList.contains("ar") ? 5.4 : 6.4;
+    const base = p.classList.contains("ar") ? 7 : 6.4;
     let k = 1;
     while(p.scrollHeight > p.clientHeight + 1 && k > .62){ k -= .04; p.style.fontSize = (base * k).toFixed(2) + "cqw" }
     if(p.scrollHeight > p.clientHeight + 1) b.classList.add("more");
